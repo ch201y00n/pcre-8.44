@@ -68,13 +68,13 @@
 # 2016-03-01 PH applied Chris Wilson's patch for MSVC static build
 # 2016-06-24 PH applied Chris Wilson's revised patch (adds a separate option)
 
+# CMAKE_MINIMUM_REQUIRED는 PROJECT 호출 전에 위치해야 함
+CMAKE_MINIMUM_REQUIRED(VERSION 3.5)
+
 PROJECT(PCRE C CXX)
 
-# Increased minimum to 2.8.0 to support newer add_test features. Set policy
-# CMP0026 to avoid warnings for the use of LOCATION in GET_TARGET_PROPERTY.
-
-CMAKE_MINIMUM_REQUIRED(VERSION 2.8.0)
-CMAKE_POLICY(SET CMP0026 OLD)
+# Increased minimum to 3.5 to support newer CMake features.
+# CMAKE_POLICY(SET CMP0026 OLD)  # 제거: 더 이상 지원되지 않음
 
 SET(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake) # for FindReadline.cmake
 
@@ -436,12 +436,12 @@ OPTION(PCRE_REBUILD_CHARTABLES "Rebuild char tables" OFF)
 IF(PCRE_REBUILD_CHARTABLES)
   ADD_EXECUTABLE(dftables dftables.c)
 
-  GET_TARGET_PROPERTY(DFTABLES_EXE dftables LOCATION)
+  # GET_TARGET_PROPERTY(DFTABLES_EXE dftables LOCATION)  # 제거
 
   ADD_CUSTOM_COMMAND(
     COMMENT "Generating character tables (pcre_chartables.c) for current locale"
     DEPENDS dftables
-    COMMAND ${DFTABLES_EXE}
+    COMMAND $<TARGET_FILE:dftables>
     ARGS        ${PROJECT_BINARY_DIR}/pcre_chartables.c
     OUTPUT      ${PROJECT_BINARY_DIR}/pcre_chartables.c
   )
@@ -787,11 +787,8 @@ IF(PCRE_BUILD_TESTS)
 
   # exes in Debug location tested by the RunTest shell script
   # via "make test"
-  IF(PCRE_BUILD_PCREGREP)
-    GET_TARGET_PROPERTY(PCREGREP_EXE pcregrep DEBUG_LOCATION)
-  ENDIF(PCRE_BUILD_PCREGREP)
-
-  GET_TARGET_PROPERTY(PCRETEST_EXE pcretest DEBUG_LOCATION)
+  # GET_TARGET_PROPERTY(PCREGREP_EXE pcregrep DEBUG_LOCATION)  # 제거
+  # GET_TARGET_PROPERTY(PCRETEST_EXE pcretest DEBUG_LOCATION)  # 제거
 
 # =================================================
   # Write out a CTest configuration file
@@ -803,11 +800,11 @@ MESSAGE(\"When testing is complete, review test output in the
 MESSAGE(\" \")
 ")
 
-  FILE(WRITE ${PROJECT_BINARY_DIR}/pcre_test.sh
-  "#! /bin/sh
+  FILE(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/pcre_test.sh
+  CONTENT "#! /bin/sh
 # This is a generated file.
 srcdir=${PROJECT_SOURCE_DIR}
-pcretest=${PCRETEST_EXE}
+pcretest=$<TARGET_FILE:pcretest>
 . ${PROJECT_SOURCE_DIR}/RunTest
 if test \"$?\" != \"0\"; then exit 1; fi
 # End
@@ -818,12 +815,12 @@ if test \"$?\" != \"0\"; then exit 1; fi
   ENDIF(UNIX)
 
   IF(PCRE_BUILD_PCREGREP)
-    FILE(WRITE ${PROJECT_BINARY_DIR}/pcre_grep_test.sh
-    "#! /bin/sh
+    FILE(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/pcre_grep_test.sh
+    CONTENT "#! /bin/sh
 # This is a generated file.
 srcdir=${PROJECT_SOURCE_DIR}
-pcregrep=${PCREGREP_EXE}
-pcretest=${PCRETEST_EXE}
+pcregrep=$<TARGET_FILE:pcregrep>
+pcretest=$<TARGET_FILE:pcretest>
 . ${PROJECT_SOURCE_DIR}/RunGrepTest
 if test \"$?\" != \"0\"; then exit 1; fi
 # End
@@ -836,17 +833,17 @@ if test \"$?\" != \"0\"; then exit 1; fi
 
   IF(WIN32)
     # Provide environment for executing the bat file version of RunTest
-    FILE(TO_NATIVE_PATH ${PROJECT_SOURCE_DIR} winsrc)
-    FILE(TO_NATIVE_PATH ${PROJECT_BINARY_DIR} winbin)
-    FILE(TO_NATIVE_PATH ${PCRETEST_EXE} winexe)
+    # FILE(TO_NATIVE_PATH ${PROJECT_SOURCE_DIR} winsrc)  # 제거
+    # FILE(TO_NATIVE_PATH ${PROJECT_BINARY_DIR} winbin)  # 제거
+    # FILE(TO_NATIVE_PATH ${PCRETEST_EXE} winexe)  # 제거
 
-    FILE(WRITE ${PROJECT_BINARY_DIR}/pcre_test.bat
-    "\@REM This is a generated file.
+    FILE(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/pcre_test.bat
+    CONTENT "\@REM This is a generated file.
 \@echo off
 setlocal
-SET srcdir=\"${winsrc}\"
-SET pcretest=\"${winexe}\"
-if not [%CMAKE_CONFIG_TYPE%]==[] SET pcretest=\"${winbin}\\%CMAKE_CONFIG_TYPE%\\pcretest.exe\"
+SET srcdir=\"${PROJECT_SOURCE_DIR}\"
+SET pcretest=\"$<TARGET_FILE:pcretest>\"
+if not [%CMAKE_CONFIG_TYPE%]==[] SET pcretest=\"${PROJECT_BINARY_DIR}\\%CMAKE_CONFIG_TYPE%\\pcretest.exe\"
 call %srcdir%\\RunTest.Bat
 if errorlevel 1 exit /b 1
 echo RunTest.bat tests successfully completed
